@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Assembly 2026 — Interactive Teleprompter</title>
+<style>
+  :root {
+    --cream: #F5F0E8;
+    --black: #1a1a1a;
+    --yellow: #F2C200;
+    --green: #40564F;
+    --navy: #242E42;
+    --orange: #D17134;
+    --gray-light: #EDE9E1;
+    --gray-mid: #C8C3B8;
+    --gray-dark: #6B6660;
+    --card-bg: #FFFFFF;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    font-family: 'Georgia', serif;
+    background: var(--cream);
+    color: var(--black);
+    min-height: 100vh;
+    padding-top: 140px; /* Leave space for iPad sticky header */
+  }
+
+  /* FIXED CONTROLS FOR IPAD */
+  .header {
+    background: var(--black);
+    color: var(--cream);
+    padding: 16px 24px;
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 999;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+  }
+
+  .header-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .header-title { font-size: 24px; font-weight: 700; font-family: sans-serif; }
+  
+  .controls-group { display: flex; gap: 12px; align-items: center; }
+
+  .speaker-filter {
+    padding: 10px 16px;
+    border-radius: 8px;
+    background: #333;
+    color: #fff;
+    border: 1px solid #555;
+    font-family: sans-serif;
+    font-weight: 600;
+    font-size: 15px;
+    outline: none;
+  }
+
+  .day-tabs { display: flex; gap: 6px; }
+  
+  .day-tab {
+    padding: 12px 18px;
+    border: none;
+    background: transparent;
+    color: #888;
+     Carver-size: 15px;
+    font-weight: 600;
+    font-family: sans-serif;
+    cursor: pointer;
+    border-bottom: 4px solid transparent;
+  }
+  .day-tab.active {
+    color: var(--yellow);
+    border-bottom-color: var(--yellow);
+  }
+
+  /* TIMELINE TIMING CARDS */
+  .day-content { display: none; padding: 20px 24px 120px; max-width: 900px; margin: 0 auto; }
+  .day-content.active { display: block; }
+
+  .session-card {
+    background: var(--card-bg);
+    border-radius: 12px;
+    border: 1px solid rgba(0,0,0,0.1);
+    margin-bottom: 14px;
+    overflow: hidden;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.02);
+  }
+
+  .card-header {
+    display: grid;
+    grid-template-columns: 160px 1fr 40px;
+    gap: 15px;
+    padding: 18px 20px;
+    align-items: center;
+    cursor: pointer;
+  }
+
+  .time-col { font-size: 15px; font-weight: 600; color: var(--gray-dark); font-family: sans-serif; }
+  .session-title { font-size: 20px; font-weight: 700; color: var(--black); line-height: 1.3; }
+  
+  .badge {
+    padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; font-family: sans-serif; margin-left: 6px; display: inline-block;
+  }
+  .badge-aubrey { background: var(--green); color: #fff; }
+  .badge-maura { background: var(--navy); color: #fff; }
+  .badge-both { background: var(--yellow); color: var(--black); }
+
+  .chevron { font-size: 20px; text-align: center; color: var(--gray-mid); transition: transform 0.2s; }
+  .session-card.expanded .chevron { transform: rotate(180deg); }
+
+  .card-body { display: none; padding: 0 20px 20px; background: #FAF9F6; border-top: 1px solid var(--gray-light); }
+  .session-card.expanded .card-body { display: block; }
+
+  /* TELEPROMPTER SCREEN STYLE */
+  .tp-content {
+    font-size: 24px; /* Crisp line size optimized for presentation reading distances */
+    line-height: 1.7;
+    color: #000;
+    background: var(--cream);
+    border-radius: 8px;
+    padding: 20px;
+    white-space: pre-wrap;
+    border-left: 6px solid var(--yellow);
+    margin-top: 10px;
+  }
+
+  /* SPEAKER MATRICES SECTION CLOSURE */
+  .speaker-section-box { margin-top: 12px; border-radius: 8px; padding: 16px; font-size: 22px; line-height: 1.6; }
+  .aubrey-box { background: #EDF4F1; border-left: 6px solid var(--green); color: #1B2B26; }
+  .maura-box { background: #EBF0F5; border-left: 6px solid var(--navy); color: #141E30; }
+  .speaker-label-tag { font-family: sans-serif; font-weight: bold; font-size: 12px; text-transform: uppercase; margin-bottom: 6px; display: block; letter-spacing: 1px; }
+  .aubrey-box .speaker-label-tag { color: var(--green); }
+  .maura-box .speaker-label-tag { color: var(--navy); }
+
+  #sync-status { font-size: 12px; font-family: sans-serif; color: var(--gray-mid); margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-top">
+    <div>
+      <div class="header-title">Assembly 2026 — Teleprompter</div>
+      <div id="sync-status">Connecting to Google Sheet...</div>
+    </div>
+    <div class="controls-group">
+      <select id="speakerFilter" class="speaker-filter" onchange="filterSpeakerView()">
+        <option value="all">👁️ Show All Scripts</option>
+        <option value="Aubrey">🟢 Focus: Aubrey</option>
+        <option value="Maura">🔵 Focus: Maura</option>
+      </select>
+      <div class="day-tabs">
+        <button class="day-tab active" id="tab-mon" onclick="switchDay('mon')">Mon 5/11</button>
+        <button class="day-tab" id="tab-tue" onclick="switchDay('tue')">Tue 5/12</button>
+        <button class="day-tab" id="tab-wed" onclick="switchDay('wed')">Wed 5/13</button>
+        <button class="day-tab" id="tab-thu" onclick="switchDay('thu')">Thu 5/14</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="day-mon" class="day-content active"></div>
+<div id="day-tue" class="day-content"></div>
+<div id="day-wed" class="day-content"></div>
+<div id="day-thu" class="day-content"></div>
+
+<script>
+// Paste your "Publish to Web" CSV URL here
+const csvUrl = "YOUR_PUBLISHED_CSV_LINK_HERE"; 
+let currentDay = 'mon';
+
+async function fetchSpreadsheetData() {
+  if (!csvUrl || csvUrl.includes("YOUR_PUBLISHED_CSV_LINK_HERE")) {
+    document.getElementById('sync-status').innerText = "⚠️ Setup Check: Please add your published CSV URL.";
+    return;
+  }
+  
+  try {
+    const response = await fetch(csvUrl + '?t=' + new Date().getTime());
+    const csvText = await response.text();
+    parseCSV(csvText);
+    document.getElementById('sync-status').innerText = "⚡ Live Synced: " + new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+  } catch (error) {
+    document.getElementById('sync-status').innerText = "❌ Sync Connection Interrupted";
+  }
+}
+
+function parseCSV(text) {
+  const lines = text.split(/\r?\n/);
+  if (lines.length < 2) return;
+
+  const days = ['mon', 'tue', 'wed', 'thu'];
+  days.forEach(d => document.getElementById('day-' + d).innerHTML = '');
+
+  // Dynamic header parsing to account for variations across agenda sheets
+  const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
+  
+  const findIndex = (keys) => headers.findIndex(h => keys.some(k => h.includes(k)));
+  
+  const idx = {
+    day: findIndex(['day']),
+    time: findIndex(['time']),
+    session: findIndex(['session', 'event']),
+    speakers: findIndex(['speaker', 'attendee']),
+    mics: findIndex(['mic']),
+    notes: findIndex(['note', 'talking point', 'aubrey & maura notes'])
+  };
+
+  // If "Day" column is missing, infer day from context or fallback safely
+  let inferredIndex = idx.day !== -1 ? idx.day : 0;
+
+  for (let i = 1; i < lines.length; i++) {
+    const rowLine = lines[i].trim();
+    if (!rowLine) continue;
+
+    // Split CSV correctly ignoring commas inside matching quotes
+    const matches = rowLine.match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || rowLine.split(',');
+    const clean = (val) => (val || '').replace(/^"|"$/g, '').trim();
+
+    const dayVal = idx.day !== -1 ? clean(matches[idx.day]).toLowerCase() : '';
+    const timeVal = idx.time !== -1 ? clean(matches[idx.time]) : '';
+    const sessionVal = idx.session !== -1 ? clean(matches[idx.session]) : '';
+    const speakerVal = idx.speakers !== -1 ? clean(matches[idx.speakers]) : '';
+    const micVal = idx.mics !== -1 ? clean(matches[idx.mic]) : '';
+    const notesVal = idx.notes !== -1 ? clean(matches[idx.notes]) : '';
+
+    // Assign to a target tab group based on parsing content text checks
+    let targetDay = 'mon';
+    if (dayVal.includes('tue') || rowLine.toLowerCase().includes('day 1') || sessionVal.toLowerCase().includes('registration')) targetDay = 'tue';
+    else if (dayVal.includes('wed') || sessionVal.toLowerCase().includes('day 2') || notesVal.toLowerCase().includes('day 2')) targetDay = 'wed';
+    else if (dayVal.includes('thu') || sessionVal.toLowerCase().includes('breakfast lt')) targetDay = 'thu';
+    else if (dayVal.includes('mon')) targetDay = 'mon';
+    else {
+      // Fallback fallback assignment using state machine context loop tracking
+      targetDay = currentDay;
+    }
+
+    if (!sessionVal && !notesVal) continue; // Skip blank layout lines safely
+
+    const card = document.createElement('div');
+    card.className = 'session-card';
+    card.setAttribute('data-speakers', `${speakerVal} ${notesVal}`);
+
+    // Breakout scripts for Maura and Aubrey
+    let segmentedHTML = '';
+    if (notesVal.includes('Aubrey:') || notesVal.includes('Maura:')) {
+      const aubreyLines = extractSpeakerScript(notesVal, 'Aubrey');
+      const mauraLines = extractSpeakerScript(notesVal, 'Maura');
+      if (aubreyLines) segmentedHTML += `<div class="speaker-section-box aubrey-box"><span class="speaker-label-tag">Aubrey Script</span>${aubreyLines}</div>`;
+      if (mauraLines) segmentedHTML += `<div class="speaker-section-box maura-box"><span class="speaker-label-tag">Maura Script</span>${mauraLines}</div>`;
+    }
+
+    let badges = '';
+    if (speakerVal.toLowerCase().includes('aubrey')) badges += `<span class="badge badge-aubrey">Aubrey</span>`;
+    if (speakerVal.toLowerCase().includes('maura')) badges += `<span class="badge badge-maura">Maura</span>`;
+    if (micVal) badges += `<span class="badge" style="background:var(--orange); color:white;">🎙️ ${micVal}</span>`;
+
+    card.innerHTML = `
+      <div class="card-header" onclick="toggleCard(this)">
+        <div class="time-col">${timeVal || '---'}</div>
+        <div>
+          <div class="session-title">${sessionVal || 'Untitled Event'}</div>
+          <div style="margin-top: 4px;">${badges}</div>
+        </div>
+        <div class="chevron">▾</div>
+      </div>
+      <div class="card-body">
+        ${segmentedHTML}
+        <div class="global-notes-wrap">
+          <div style="font-size:12px; font-weight:700; color:var(--gray-dark); margin: 12px 0 4px; font-family:sans-serif; text-transform:uppercase;">Full Item Transcript</div>
+          <div class="tp-content">${notesVal}</div>
+        </div>
+      </div>
+    `;
+
+    const targetContainer = document.getElementById('day-' + targetDay);
+    if (targetContainer) targetContainer.appendChild(card);
+  }
+  filterSpeakerView();
+}
+
+function extractSpeakerScript(text, name) {
+  // Cleans out linebreaks and targets lines tracking specific tags
+  const chunks = text.split(/[\n\r]+/);
+  let result = [];
+  chunks.forEach(c => {
+    if (c.trim().startsWith(name + ":")) {
+      result.push(c.replace(name + ":", "").trim());
+    }
+  });
+  return result.join('<br><br>');
+}
+
+function toggleCard(header) {
+  header.parentElement.classList.toggle('expanded');
+}
+
+function switchDay(dayId) {
+  currentDay = dayId;
+  document.querySelectorAll('.day-content').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.day-tab').forEach(t => t.classList.remove('active'));
+  
+  document.getElementById('day-' + dayId).classList.add('active');
+  document.getElementById('tab-' + dayId).classList.add('active');
+  window.scrollTo({top: 0, behavior: 'smooth'});
+}
+
+function filterSpeakerView() {
+  const filter = document.getElementById('speakerFilter').value;
+  const cards = document.querySelectorAll('.session-card');
+
+  cards.forEach(card => {
+    const data = card.getAttribute('data-speakers').toLowerCase();
+    const aubreyBox = card.querySelector('.aubrey-box');
+    const mauraBox = card.querySelector('.maura-box');
+    const fullNotes = card.querySelector('.global-notes-wrap');
+
+    if (filter === 'all') {
+      card.style.display = 'block';
+      if(aubreyBox) aubreyBox.style.display = 'block';
+      if(mauraBox) mauraBox.style.display = 'block';
+      if(fullNotes) fullNotes.style.display = 'block';
+    } else {
+      if (data.includes(filter.toLowerCase())) {
+        card.style.display = 'block';
+        if (filter === 'Aubrey') {
+          if(aubreyBox) aubreyBox.style.display = 'block';
+          if(mauraBox) mauraBox.style.display = 'none';
+        } else {
+          if(aubreyBox) aubreyBox.style.display = 'none';
+          if(mauraBox) mauraBox.style.display = 'block';
+        }
+      } else {
+        card.style.display = 'none';
+      }
+    }
+  });
+}
+
+fetchSpreadsheetData();
+setInterval(fetchSpreadsheetData, 45000); // Check for edits automatically every 45s
+</script>
+</body>
+</html>
